@@ -1,0 +1,3 @@
+kernel=Image raw=36735488 lzma=10576664
+dtb=sm8750-realme-pista.dtb size=1611199
+payload_fv_size=0xd00000 total_fd=0x1000000

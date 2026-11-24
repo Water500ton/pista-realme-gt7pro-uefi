@@ -1,0 +1,35 @@
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = AutoBootLinuxDxe
+  FILE_GUID                      = 7C3D4E5F-6A7B-4C8D-9E0F-1A2B3C4D5E6F
+  MODULE_TYPE                    = DXE_DRIVER
+  ENTRY_POINT                    = AutoBootLinuxDxeEntry
+
+[Sources]
+  AutoBootLinuxDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  UefiLib
+  UefiBootServicesTableLib
+  UefiRuntimeServicesTableLib
+  MemoryAllocationLib
+  DevicePathLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiGlobalVariableGuid
+
+[Protocols]
+  gEfiDevicePathProtocolGuid
+  gEfiFirmwareVolume2ProtocolGuid
+  gEfiBdsArchProtocolGuid
+
+[Depex]
+  TRUE

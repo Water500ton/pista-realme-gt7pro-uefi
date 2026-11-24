@@ -1,0 +1,33 @@
+# Local build trees & virtualenvs
+Mu-Silicium/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs & temporary files
+build_*.log
+*.log
+*.tmp
+docs/压缩文件.zip
+
+# Local OTA dumps & intermediate outputs
+ota/
+out/
+device_dump/
+
+# User Android boot images & private AVB keys (NEVER commit)
+android_boot/*.img
+android_boot/*.bin
+android_boot/*.pem
+android_boot/*.key
+*.pem
+
+# Generated dist artifacts (keep only prebuilt base UEFI dist/Mu-pista.img)
+dist/*
+!dist/Mu-pista.img
+
+# Unused legacy embedded-kernel payload blobs
+overlay/Platforms/Realme/pistaPkg/Payload/*.lzma
+overlay/Platforms/Realme/pistaPkg/Payload/*.bin
+overlay/HANDOFF.md

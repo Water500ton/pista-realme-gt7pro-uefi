@@ -1,0 +1,45 @@
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = LinuxLoaderApp
+  FILE_GUID                      = 5B2A2E11-8E4B-4C0F-9A2F-0D6B7F3C1A55
+  MODULE_TYPE                    = UEFI_APPLICATION
+  ENTRY_POINT                    = UefiMain
+
+[Sources]
+  LinuxLoaderApp.c
+
+  # Mu 自带的 LZMA SDK 解码器（内嵌内核是 LZMA 压缩的）
+  MdeModulePkg/Library/LzmaCustomDecompressLib/Sdk/C/LzmaDec.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ArmPkg/ArmPkg.dec
+
+[LibraryClasses]
+  UefiLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  MemoryAllocationLib
+  DevicePathLib
+  BaseLib
+  BaseMemoryLib
+  DxeServicesTableLib
+
+# LzmaDec.c 的 7zTypes.h 在 EFIAPI 下会 include "UefiLzma.h"，把 SDK 目录加进搜索路径
+[BuildOptions]
+  *_*_AARCH64_CC_FLAGS = -I$(WORKSPACE)/Mu_Basecore/MdeModulePkg/Library/LzmaCustomDecompressLib
+
+[Guids]
+  gFdtTableGuid
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid
+  gEfiDevicePathProtocolGuid
+  gEfiFirmwareVolume2ProtocolGuid
+
+[Pcd]
+  gArmTokenSpaceGuid.PcdFdBaseAddress
+  gArmTokenSpaceGuid.PcdFdSize
+  gArmTokenSpaceGuid.PcdFvBaseAddress
+  gArmTokenSpaceGuid.PcdFvSize

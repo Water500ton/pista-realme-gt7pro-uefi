@@ -1,0 +1,207 @@
+##
+#  Copyright (c) 2018, Linaro Limited. All rights reserved.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+################################################################################
+#
+# FD Section
+# The [FD] Section is made up of the definition statements and a
+# description of what goes into  the Flash Device Image.  Each FD section
+# defines one flash "device" image.  A flash device image may be one of
+# the following: Removable media bootable image (like a boot floppy
+# image,) an Option ROM image (that would be "flashed" into an add-in
+# card,) a System "Flash"  image (that would be burned into a system's
+# flash) or an Update ("Capsule") image that will be used to update and
+# existing system flash.
+#
+################################################################################
+
+[FD.SILICIUM_UEFI]
+# 固件卷尺寸：FD_SIZE 必须等于 MAIN_FV_SIZE + PAYLOAD_FV_SIZE
+# （tools/verify_overlay.py 会校验，toml 的 [uefi_fd] size 必须等于 FD_SIZE）
+DEFINE MAIN_FV_SIZE    = 0x00300000   # FVMAIN_COMPACT（运行中的固件，含 SEC + LZMA FVMAIN）
+BaseAddress   = $(FD_BASE)|gArmTokenSpaceGuid.PcdFdBaseAddress # The base address of the FLASH Device.
+Size          = $(FD_SIZE)|gArmTokenSpaceGuid.PcdFdSize        # The size in bytes of the FLASH Device
+ErasePolarity = 1
+
+# This one is tricky, it must be: BlockSize * NumBlocks = Size
+BlockSize     = 0x1000
+NumBlocks     = $(FD_BLOCKS)
+
+################################################################################
+#
+# Following are lists of FD Region layout which correspond to the locations of different
+# images within the flash device.
+#
+# Regions must be defined in ascending order and may not overlap.
+#
+# A Layout Region start with a eight digit hex offset (leading "0x" required) followed by
+# the pipe "|" character, followed by the size of the region, also in hex with the leading
+# "0x" characters. Like:
+# Offset|Size
+# PcdOffsetCName|PcdSizeCName
+# RegionType <FV, DATA, or FILE>
+#
+################################################################################
+
+0x00000000|$(MAIN_FV_SIZE)
+gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
+FV = FVMAIN_COMPACT
+
+## 内核负载区：紧跟在主 FV 之后，同一个 FD 里。
+## LinuxLoaderApp 用 PcdFvBaseAddress + PcdFvSize 定位它，再用
+## gDS->ProcessFirmwareVolume() 注册 + FirmwareVolume2Protocol 读文件。
+## 载荷不再放在主 FD 里：主固件必须保持 3 MB（ABL 的页表只映射这一段），
+## 载荷由 tools/pack_boot.py 作为独立 FD 追加在 boot 镜像里，跟着镜像原地读。
+!if $(USE_KERNEL_PAYLOAD) == 1
+[FD.PISTA_PAYLOAD_FD]
+DEFINE PAYLOAD_FV_SIZE = 0x00D00000   # FV.PISTA_PAYLOAD（LZMA 内核 + DTB）
+BaseAddress   = 0xA8000000
+Size          = $(PAYLOAD_FV_SIZE)
+ErasePolarity = 1
+BlockSize     = 0x1000
+NumBlocks     = 0x0D00
+
+0x00000000|$(PAYLOAD_FV_SIZE)
+FV = PISTA_PAYLOAD
+!endif
+
+################################################################################
+#
+# FV Section
+#
+# [FV] section is used to define what components or modules are placed within a flash
+# device file.  This section also defines order the components and modules are positioned
+# within the image.  The [FV] section consists of define statements, set statements and
+# module statements.
+#
+################################################################################
+
+[FV.FvMain]
+FvNameGuid         = CD8D4C84-20AD-4073-8A28-3400FAE05941
+BlockSize          = 0x1000
+NumBlocks          = 0        # This FV gets compressed so make it just big enough
+FvAlignment        = 8        # FV alignment and FV attributes setting.
+ERASE_POLARITY     = 1
+MEMORY_MAPPED      = TRUE
+STICKY_WRITE       = TRUE
+LOCK_CAP           = TRUE
+LOCK_STATUS        = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = TRUE
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  !include Include/APRIORI.inc
+  !include Include/DXE.inc
+  !include Include/RAW.inc
+
+  # RAM Manager
+  INF SiliciumPkg/Drivers/RamManagerDxe/RamManagerDxe.inf
+
+  # SmBios
+  INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+  INF SiliciumPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf
+
+  # ACPI
+  #INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+  #INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+  #INF RuleOverride = ACPITABLE pista/AcpiTables.inf
+
+  # IORT DT
+  INF QcomPkg/Drivers/IortDtDxe/IortDtDxe.inf
+
+  # Device Tree
+  INF EmbeddedPkg/Drivers/DtPlatformDxe/DtPlatformDxe.inf
+  FILE FREEFORM = 25462CDA-221F-47DF-AC1D-259CFAA4E326 {
+    SECTION RAW = pistaPkg/FdtBlob/sm8750-realme-pista.dtb
+    SECTION UI = "DeviceTreeBlob"
+  }
+
+  !include QcomPkg/Extra.fdf.inc
+
+[FV.FVMAIN_COMPACT]
+FvAlignment        = 8
+ERASE_POLARITY     = 1
+MEMORY_MAPPED      = TRUE
+STICKY_WRITE       = TRUE
+LOCK_CAP           = TRUE
+LOCK_STATUS        = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = TRUE
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  INF SiliciumPkg/Sec/Sec.inf
+
+  FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
+    SECTION GUIDED EE4E5898-3914-4259-9D6E-DC7BD79403CF PROCESSING_REQUIRED = TRUE {
+      SECTION FV_IMAGE = FVMAIN
+    }
+  }
+
+  !include SiliciumPkg/Common.fdf.inc
+
+################################################################################
+#
+# 内核负载卷（不压缩、内存映射、按 4K 块）
+#
+# 内核 Image 是带 EFI stub 的 PE：放进 FILE APPLICATION 的 PE32 段，
+# LinuxLoaderApp 用 LoadImage()+StartImage() 引导它。
+# DTB 放 FILE FREEFORM 的 RAW 段，由应用装进 gFdtTableGuid 配置表。
+#
+# 注意：
+#   * 36 MB 的内核会触发 FFS3 头（GenFfs 自动处理，FV 用 FFS3 GUID）；
+#   * 卷内不放 DEPEX/PEIM，不需要 PEI 发现它；
+#   * GUID 必须与 Include/PistaBoot.h 一致。
+#
+################################################################################
+!if $(USE_KERNEL_PAYLOAD) == 1
+[FV.PISTA_PAYLOAD]
+FvNameGuid         = 6A1F0C3E-9D5B-4A77-8E42-1C9B7D0A5F31
+BlockSize          = 0x1000
+FvAlignment        = 16
+ERASE_POLARITY     = 1
+MEMORY_MAPPED      = TRUE
+STICKY_WRITE       = TRUE
+LOCK_CAP           = TRUE
+LOCK_STATUS        = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = TRUE
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  # 内核 Image 的 LZMA 压缩流（tools/sync_payload.py 生成）。
+  # 为什么不直接塞 PE32：ABL 不接受 40 MB 级的 boot 镜像（原厂 kernel_size 只有 35 MB），
+  # 而 36.7 MB 的内核装进 FD 后必然超过。LZMA 后 10.5 MB，应用侧用 Mu 自带的 LZMA SDK 解压。
+  FILE FREEFORM = 8F3E2B14-6C7A-4D90-B1E5-3A5C8D2F7E64 {
+    SECTION RAW = pistaPkg/Payload/linux-kernel.lzma
+    SECTION UI = "PistaKernelLzma"
+  }
+
+  # 板级 DTB
+  FILE FREEFORM = D4C7A921-5B3E-4F88-A6D0-2E9F1B4C8A73 {
+    SECTION RAW = pistaPkg/Payload/linux-dtb.bin
+    SECTION UI = "PistaKernelDtb"
+  }
+!endif

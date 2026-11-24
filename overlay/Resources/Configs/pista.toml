@@ -1,0 +1,29 @@
+#
+# Boot Shim Configs
+#
+[boot_shim]
+requires_kernel_header = true
+
+#
+# UEFI FD Configs
+#
+[uefi_fd]
+# 主固件必须保持 3 MB：ABL 只映射 0xA7100000 起的这一段，BootShim 也只能拷这么多
+# （bc16 实测：拷 16 MB 会踩到未映射页 → 屏幕停在绿，蓝不出来）。
+# 内核负载改为独立 FD.PISTA_PAYLOAD_FD，由 tools/pack_boot.py 追加到 boot 镜像里。
+base = 0xA7100000
+size = 0x300000
+
+#
+# Android Boot Image Kernel Configs
+#
+[boot_image_kernel]
+# pista 的 ABL 不认 boot v4 里的 gzip kernel（实测卡第一屏，m37 用 none 才到 BDS）
+kernel_compression = "none"
+append_dtb         = true
+
+#
+# Android Boot Image Configs
+#
+[boot_image]
+header_version = 4
