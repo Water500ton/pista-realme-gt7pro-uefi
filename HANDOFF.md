@@ -1,30 +1,93 @@
-# Pista UEFI 移植 · 技术总结与当前状态
+# realme GT7 Pro (`pista` / RMX5010) Mu-Silicium UEFI 开发文档
 
-## 已解决的关键问题（实机全部验证通过）
+本文档记录 **realme GT7 Pro（`pista` / RMX5010，Snapdragon 8 Elite / SM8750 / Pakala）** 上 **Mu-Silicium EDK2/Mu UEFI** 的移植架构、核心补丁、启动链路、构建校验与双系统引导方案。
 
-1. **9 个 Qualcomm/OPLUS 驱动的 Silicium SM8750 补丁（`tools/patch_drivers.py`）**：
-   - `PmicDxe`（5 处）、`SPMI`（1 处）、`ClockDxe`（1 处）、`TzDxeLA`（1 处）、`UFSDxe`（6 处 + `.extra`）、`ButtonsDxe`（1 处，电源键映射为回车 `0x0D`）、`QcomChargerDxeLA`（5 处）、`UsbConfigDxe`（1 处）、`UsbMsdDxe`（1 处）。
-2. **硬件按键修复（`KeypadDP=Not Found`）**：
-   - 根因：`OplusProject.efi` 通过高通私有 GUID（`gEfiPartitionTypeGuid` / `gEfiPartitionRecordGuid`）读取 `ocdt` 分区；EDK2 标准 `PartitionDxe` 缺少这两个协议导致 `OplusProject` 初始化失败，进而 `ButtonsDxe` 中止。
-   - 修复：在 `APRIORI.inc` 与 `DXE.inc` 中换回高通原厂 `DiskIoDxe` 与 `PartitionDxe`。
-3. **UEFI Shell 正常交互**：
-   - `PlatformBootManager.c` 启动 `UEFI Shell` 时附加 `-nostartup -nomap`，避免 145 个 UFS `BLK` 设备刷屏卡死。
-4. **单槽免切槽直启 Android（`BootShim.S` + `AndroidBoot.efi` + `JumpAArch64.S`）**：
-   - **BootShim 原地保留 ABL FDT 与内嵌未压缩内核**：实机测得 ABL 将原厂 FDT 放在 `0xB689C000`（`~1.5 MB`）、`initrd` 放在 `0xB6A9D000..0xB7FFEAB4`（`~21.4 MB`），均已在 UEFI 映射的 `Kernel` `Reserv` 区间 `0xA8000000..0xB8000000` 内。`BootShim.S` 检测 FDT 在此区间内时零拷贝原地保留，彻底避免踩坏 `initrd` 尾部（`init_boot` + `#BOOTCONFIG`）。
-   - **未压缩内核原地校验直跳**：`pack_android_uefi.py` 以 `PISTAKRN` 头（`mode=raw` + CRC32）将未压缩 ARM64 Android 内核直接附在 3 MB FD 之后；`AndroidBoot.efi` 校验 CRC32 后避开 FDT/`initrd` 加载，依次执行 `ExitBootServices`、`ScmExitBootServicesHandler`、关中断、刷清 Cache、关 MMU，并按 ARM64 Linux 启动协议（`x0 = ABL FDT`、`x1..x3 = 0`）直接跳入内核。
-5. **冷启动刷入 `boot_a` 完整 AVB footer 修复**：
-   - 生成干净的 boot v4 头（`ramdisk_size=0, signature_size=0`），并用 `avbtool add_hash_footer` 补齐 96 MB 完整分区镜像与有效 `AVB0` + `AVBf`（覆盖旧分区尾部的残留 `AVBf`，避免 `avb_slot_verify` 报 `ERROR_INVALID_METADATA` 打回 fastboot）。
+---
 
-## 产物与打包流程
+## 1. 整体架构与启动流程
 
-- **基础 UEFI 镜像（已内置在仓库）**：`dist/Mu-pista.img`（`4.55 MB`，不含任何个人安卓内核）。
-- **用户自行打包带安卓引导的版本**：将自己设备的 `boot.img`、`vendor_boot.img`、`init_boot.img` 放入 `android_boot/`，执行 `./scripts/pack_android.sh` 生成 `dist/Mu-pista-android.img`（`96 MB`）。
+本 UEFI 采用**单槽免切槽**设计（VAB 设备安全，不写 UFS、不切换 A/B 槽位），打包在 `boot_a`（或 `boot_b`）中由高通 ABL 直接引导：
 
-## 源码复现与校验
+1. **高通 ABL 阶段**：ABL 校验 `boot_a` 的 `AVB0` + `AVBf` footer，将原厂 **FDT**（`0xB689C000`，约 1.5 MB）与 **initrd**（`0xB6A9D000..0xB7FFEAB4`，约 21.4 MB，含 `vendor_boot` + `init_boot` + `bootconfig`）加载到内存后，把内嵌的 Mu-Silicium UEFI 当作内核启动。
+2. **`BootShim.S` 阶段**：检测 ABL FDT 是否位于 UEFI 映射的 `Kernel` `Reserv` 区间（`0xA8000000..0xB8000000`）内；命中时**零拷贝原地保留** FDT 与 `initrd`，避免覆盖 `initrd` 尾部数据。
+3. **UEFI DXE 初始化**：按 `APRIORI.inc` 与 `DXE.inc` 加载高通/OPLUS 驱动（`SimpleFb` 1264×2780 显示、PMIC、SPMI、Clock、TrustZone、UFS、USB、`DiskIoDxe`/`PartitionDxe`、`OplusProject`、`ButtonsDxe`），屏幕点亮并显示 Silicium Logo。
+4. **BDS 启动选择（5 秒倒计时）**：
+   - **无按键**：5 秒后自动执行默认启动项 **`Android`**。
+   - **按音量上**：进入 UEFI Boot Manager 菜单（音量上下选择、电源键确认）：
+     - **`Android`**：`AndroidBoot.efi` 读取 3 MB FD 之后 `PISTAKRN`（`mode=raw` + CRC32）内嵌的未压缩 ARM64 内核，校验 CRC32 后避开 FDT/`initrd` 区域加载，执行 `ExitBootServices`、`ScmExitBootServicesHandler`、关中断、刷清 Cache、关 MMU，按 ARM64 Linux 启动协议（`x0 = ABL FDT`、`x1..x3 = 0`）直跳内核。
+     - **`ESP Linux`**：从 `recovery_b`（100 MiB 4K-native FAT16 ESP）加载 Mainline Linux 7.3.6（`Image.efi` + `pista.dtb` + `cmdline.txt`），引导本地 `userdata`（如 Ubuntu 26.04）或 Wi-Fi 7 iSCSI 根文件系统。
+     - **`UEFI Shell`**：交互式终端（启动参数附加 `-nostartup -nomap`，避免 145 个 UFS `BLK` 设备枚举刷屏卡死）。
+     - **`Mass Storage`**：USB 大容量存储模式。
 
+---
+
+## 2. 已解决的核心技术问题
+
+### 2.1 高通 / OPLUS 二进制驱动补丁（`tools/patch_drivers.py`）
+为适配 Mu-Silicium SM8750 环境，对 9 个原厂 DXE 驱动进行了最小化二进制补丁：
+- `PmicDxe`（5 处）、`SPMI`（1 处）、`ClockDxe`（1 处）、`TzDxeLA`（1 处）
+- `UFSDxe`（6 处 + `.extra`）
+- `ButtonsDxe`（1 处：将电源键映射为回车 `0x0D`，支持菜单确认）
+- `QcomChargerDxeLA`（5 处）、`UsbConfigDxe`（1 处）、`UsbMsdDxe`（1 处）
+
+### 2.2 硬件按键修复（`KeypadDP=Not Found`）
+- **根因**：`OplusProject.efi` 依赖高通私有分区协议 GUID（`gEfiPartitionTypeGuid` / `gEfiPartitionRecordGuid`）读取 `ocdt` 分区；EDK2 标准 `PartitionDxe` 缺少这两个协议，导致 `OplusProject` 初始化失败并连带使 `ButtonsDxe` 中止。
+- **修复**：在 `overlay/Platforms/Realme/pistaPkg/Include/APRIORI.inc` 与 `DXE.inc` 中换回高通原厂 `DiskIoDxe` 与 `PartitionDxe`。
+
+### 2.3 冷启动 `boot_a` AVB 校验修复
+- **根因**：直接用旧分区镜像或残缺 footer 刷入 `boot_a` 时，尾部残留的 `AVBf` 元数据会导致 `avb_slot_verify` 报 `ERROR_INVALID_METADATA` 并退回 fastboot。
+- **修复**：`tools/pack_android_uefi.py` 生成干净的 Android boot v4 头（`ramdisk_size=0, signature_size=0`），并调用 `avbtool add_hash_footer` 补齐 96 MB 完整分区大小与有效 `AVB0` + `AVBf` footer。
+
+---
+
+## 3. 目录结构与关键文件
+
+```text
+overlay/
+  Platforms/Realme/pistaPkg/
+    Application/AndroidBoot/       # 单槽直启原机 Android (PISTAKRN + JumpAArch64.S)
+    Application/LinuxLoaderApp/    # 内嵌 Linux 内核加载器
+    Drivers/AutoBootLinuxDxe/      # BDS 自动引导项注册 (Boot00A0)
+    Library/PlatformBootManagerLib/# Boot Manager 菜单、按键与 Shell (-nostartup -nomap)
+    Include/{APRIORI,DXE,RAW}.inc  # 驱动加载顺序与高通 DiskIo/Partition 集成
+    pista.dsc / pista.fdf          # 平台构建与固件卷定义
+tools/
+  patch_drivers.py                 # 9 个高通/OPLUS 驱动补丁与校验
+  verify_overlay.py                # overlay 静态完整性检查
+  pack_android_uefi.py             # PISTAKRN + boot v4 + AVB footer 打包
+  check_image.py                   # 最终镜像结构与边界校验
+scripts/
+  build.sh                         # 编译基础 UEFI 镜像 dist/Mu-pista.img
+  pack_android.sh                  # 一键生成 96 MB dist/Mu-pista-android.img
+```
+
+---
+
+## 4. 源码构建与校验流程
+
+### 4.1 重新编译基础 UEFI（`dist/Mu-pista.img`）
 ```bash
 python3 tools/patch_drivers.py --check
 python3 tools/verify_overlay.py
 ./scripts/build.sh RELEASE
 python3 tools/check_image.py --img dist/Mu-pista.img
 ```
+
+### 4.2 打包带原机 Android 引导的完整镜像（`dist/Mu-pista-android.img`）
+将当前活动槽位提取的 `boot.img`、`vendor_boot.img`、`init_boot.img` 放入 `android_boot/` 后执行：
+```bash
+./scripts/pack_android.sh
+```
+
+### 4.3 刷写与测试（VAB 安全规范）
+- **严禁切换 A/B 槽位**，始终只操作当前活动槽位（通过 `fastboot getvar current-slot` 确认）。
+- 先用 `fastboot boot dist/Mu-pista-android.img` 临时启动验证，确认 UEFI 菜单与原机 Android 均正常后，再执行 `fastboot flash boot_a dist/Mu-pista-android.img`。
+
+---
+
+## 5. Mainline Linux 引导配置（`recovery_b` ESP）
+
+- `recovery_b` 分区（`104,857,600` 字节 / 100 MiB）格式化为 **UFS 4K 原生扇区（4096 B/sector）FAT16 ESP**（由 `out/pista-realme-gt7pro-linux/boot/pack_esp_fat16.py` 生成）。
+- 分区内放置 `/boot/Image.efi`、`/boot/pista.dtb` 与 `/boot/cmdline.txt`：
+  - **本地 `userdata` 模式**（如 Ubuntu 26.04）：`cmdline.txt` 指定 `root=PARTLABEL=userdata rw rootwait`。
+  - **Wi-Fi 7 iSCSI 模式**：加载带 `init` 的 `initrd.img` 挂载远端 iSCSI 根文件系统。
