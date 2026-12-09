@@ -100,6 +100,11 @@
   DeviceBootManagerLib|pistaPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
   PlatformBootOptionsLib|pistaPkg/Library/PlatformBootOptionsLib/PlatformBootOptionsLib.inf
 
+  #
+  # SM8750 2-cluster Windows kernel errata patches (ACTLR_EL1 + AMCNTENSET0_EL0 + 2-cluster IRM)
+  #
+  ErrataPatchesLib|pistaPkg/Library/PistaErrataPatchesLib/PistaErrataPatchesLib.inf
+
 [Components]
   #
   # ACPI Tables
@@ -133,3 +138,12 @@
   # Built-in Android Boot (no slot switch; reuses ABL live FDT + initrd/bootconfig)
   #
   pistaPkg/Application/AndroidBoot/AndroidBoot.inf
+
+  #
+  # Windows on ARM boot path: installs the minimal ACPI table set, then boots
+  # \EFI\Microsoft\Boot\bootmgfw.efi.  See docs/11-ACPI与Windows.md.
+  #
+  pistaPkg/Application/PistaAcpi/PistaAcpi.inf
+
+  # Depex FALSE: explicitly loaded by the Windows entry, never dispatched here.
+  pistaPkg/Drivers/PistaUsbOtgDxe/PistaUsbOtgDxe.inf

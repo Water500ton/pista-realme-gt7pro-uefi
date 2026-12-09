@@ -13,6 +13,11 @@ STATIC EFI_GUID mEspLinuxBootGuid = {
   0x4C9E2A11, 0x8B5D, 0x4F73, { 0x9E, 0x21, 0x6A, 0x3C, 0x8D, 0x1B, 0x5F, 0x40 }
 };
 
+// 与 pistaPkg/Application/PistaAcpi/PistaAcpi.inf 的 FILE_GUID 一致
+STATIC EFI_GUID mPistaAcpiGuid = {
+  0x7B2E4A61, 0x9C3D, 0x4F82, { 0xA1, 0xE7, 0x5D, 0x6C, 0x8B, 0x9F, 0x20, 0x43 }
+};
+
 VOID
 GetPlatformBootOptions (
   OUT EFI_PLATFORM_BOOT_OPTION **BootOption,
@@ -22,7 +27,7 @@ GetPlatformBootOptions (
   UINT8                     LocalBootOptionCount = 0;
 
   // 注：UEFI Shell 由 PlatformBootManager.c 带 L"-nostartup -nomap" 参数注册（兜底 + 菜单可选）
-  LocalBootOption = AllocateZeroPool (3 * sizeof (EFI_PLATFORM_BOOT_OPTION));
+  LocalBootOption = AllocateZeroPool (4 * sizeof (EFI_PLATFORM_BOOT_OPTION));
   if (LocalBootOption == NULL) {
     DEBUG ((EFI_D_ERROR, "%a: Failed to Allocate Memory for Boot Options!\n", __FUNCTION__));
     goto exit;
@@ -43,7 +48,13 @@ GetPlatformBootOptions (
   LocalBootOption[2].AppGuid       = FixedPcdGetPtr (PcdMassStorageFile);
   LocalBootOption[2].LoadAttribute = 0;
 
-  LocalBootOptionCount = 3;
+  // 4. Windows（ACPI 表 + \EFI\Microsoft\Boot\bootmgfw.efi，菜单手动选择）
+  //    只有走这个入口才会安装 ACPI；Android / ESP Linux 继续用设备树。
+  LocalBootOption[3].AppName       = L"Windows (ACPI)";
+  LocalBootOption[3].AppGuid       = &mPistaAcpiGuid;
+  LocalBootOption[3].LoadAttribute = 0;
+
+  LocalBootOptionCount = 4;
 
 exit:
   *BootOption      = LocalBootOption;

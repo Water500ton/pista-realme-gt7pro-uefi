@@ -187,6 +187,27 @@ def main():
             if missing:
                 errors.append(f"FVMAIN 缺少关键驱动: {', '.join(missing)}")
 
+            # Windows OTG must remain opt-in even in the actual packed image.
+            otg_guid = "82B091A5-C873-4D42-AC53-91ADF4C27961"
+            glink_guid = "7942A7EB-B7D5-4E2E-B908-831E4DE55B58"
+            app_guid = "7B2E4A61-9C3D-4F82-A1E7-5D6C8B9F2043"
+            records = {guid_str(g): (t, o, n) for g, t, o, n in files}
+            for required in (otg_guid, glink_guid, app_guid):
+                if required not in records:
+                    errors.append(f"FVMAIN 缺少 Windows OTG 组件 {required}")
+            if otg_guid in records:
+                kind, off, size = records[otg_guid]
+                sec = {t: fvmain[o:o + n] for t, o, n, _ in sections(fvmain, off, size)}
+                if kind != 0x07 or 0x13 not in sec or sec.get(0x10) is None:
+                    errors.append("PistaUsbOtgDxe 必须是含 FALSE/END DEPEX 的按需驱动")
+            if glink_guid in records:
+                kind, off, size = records[glink_guid]
+                sec = {t: fvmain[o:o + n] for t, o, n, _ in sections(fvmain, off, size)}
+                original = (BIN_DIR / "QcomPkg/Drivers/GlinkDxe/GlinkDxe.efi").read_bytes()
+                if kind != 0x07 or 0x13 not in sec or sec.get(0x10) != original:
+                    errors.append("GlinkDxe 必须作为全局 DXE 驱动从 APRIORI/DXE 派发")
+            print("Windows OTG: 全局 GLINK / FALSE OTG DEPEX / GLINK PE 已校验")
+
         # 检查是否内嵌了 PISTAKRN 安卓内核载荷
         emb_off = fd_off + fv_len
         search_dtb_from = emb_off

@@ -124,6 +124,58 @@ if os.path.isfile(DXE_INC):
     if "SimpleFbDxe" not in inc and "DisplayDxe" not in inc:
         errors.append("Include/DXE.inc 缺少显示驱动")
 
+# Windows ACPI 启动路径（PistaAcpi）：表与 AML 由 tools/build_acpi.py 生成后随仓库提交
+for f in ("Acpi/DSDT.asl", "Acpi/DSDT.aml",
+          "Application/PistaAcpi/PistaAcpi.c",
+          "Application/PistaAcpi/PistaAcpi.inf",
+          "Application/PistaAcpi/AcpiTables.h"):
+    need(os.path.join(PKG, f), f)
+
+PISTA_ACPI_INF = "pistaPkg/Application/PistaAcpi/PistaAcpi.inf"
+inc_dxe = open(os.path.join(PKG, "Include/DXE.inc")).read()
+if PISTA_ACPI_INF not in inc_dxe:
+    errors.append(f"Include/DXE.inc: 未引用 {PISTA_ACPI_INF}")
+if PISTA_ACPI_INF not in dsc:
+    errors.append(f"pista.dsc: 未声明 {PISTA_ACPI_INF}")
+
+acpi_hdr = os.path.join(PKG, "Application/PistaAcpi/AcpiTables.h")
+if os.path.isfile(acpi_hdr):
+    hdr = open(acpi_hdr).read()
+    for arr in ("mPistaFadt", "mPistaMadt", "mPistaGtdt", "mPistaDsdt"):
+        if f"STATIC UINT8 {arr}[]" not in hdr:
+            errors.append(f"AcpiTables.h: 缺少 {arr}（运行 tools/build_acpi.py 重新生成）")
+    if "PISTA_FADT_OFFSET_DSDT" not in hdr:
+        errors.append("AcpiTables.h: 缺少 FADT patch 偏移定义")
+
+# 启动菜单里的 GUID 必须和 PistaAcpi.inf 一致，否则菜单项指向不存在的应用
+acpi_inf = os.path.join(PKG, "Application/PistaAcpi/PistaAcpi.inf")
+if os.path.isfile(acpi_inf):
+    m = re.search(r"FILE_GUID\s*=\s*([0-9A-Fa-f-]{36})", open(acpi_inf).read())
+    bootopts = os.path.join(PKG, "Library/PlatformBootOptionsLib/PlatformBootOptions.c")
+    if m and os.path.isfile(bootopts):
+        g = m.group(1).split("-")
+        probe = f"0x{g[0]}, 0x{g[1]}, 0x{g[2]}"
+        if probe.lower() not in open(bootopts).read().lower():
+            errors.append(f"PlatformBootOptions.c: 未找到 PistaAcpi GUID {probe}")
+
+# Windows-only OTG lifecycle and transport must be present but opt-in.
+OTG_INF = "pistaPkg/Drivers/PistaUsbOtgDxe/PistaUsbOtgDxe.inf"
+for f in ("Drivers/PistaUsbOtgDxe/PistaUsbOtgDxe.c",
+          "Drivers/PistaUsbOtgDxe/PistaUsbOtgDxe.inf",
+          "Drivers/PistaUsbOtgDxe/Glink.h",
+          "Application/PistaAcpi/PistaUsbOtg.c",
+          "Application/PistaAcpi/PistaUsbOtg.h"):
+    need(os.path.join(PKG, f), f)
+if OTG_INF not in dsc or OTG_INF not in inc_dxe:
+    errors.append("PistaUsbOtgDxe: 缺少 DSC/FV 接线")
+otg_inf = os.path.join(PKG, "Drivers/PistaUsbOtgDxe/PistaUsbOtgDxe.inf")
+if os.path.isfile(otg_inf):
+    body = open(otg_inf).read()
+    if not re.search(r"\[Depex\]\s*FALSE\s*(?:$|\[)", body):
+        errors.append("PistaUsbOtgDxe: 必须 Depex FALSE，仅 Windows 入口按需加载")
+if not re.search(r"^\s*INF\s+Binaries/pista/\S*/GlinkDxe/GlinkDxe\.inf", inc_dxe, re.M):
+    errors.append("GlinkDxe: 必须全局派发，PmicGlinkDxe/OTG 依赖其协议")
+
 # 可选：若启用了内嵌内核负载，额外校验 Payload
 if re.search(r"USE_KERNEL_PAYLOAD\s*=\s*1", dsc):
     for f in ("Payload/linux-kernel.lzma", "Payload/linux-dtb.bin"):

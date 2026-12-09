@@ -1,0 +1,63 @@
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = PistaAcpi
+  FILE_GUID                      = 7B2E4A61-9C3D-4F82-A1E7-5D6C8B9F2043
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = UefiMain
+
+#
+# Installs a minimal ACPI table set (RSDP/RSDT/XSDT/DSDT/FADT/MADT/GTDT) and
+# boots \EFI\Microsoft\Boot\bootmgfw.efi.  Only this boot path advertises ACPI;
+# Android and ESP Linux keep using the device tree.
+#
+
+[Sources]
+  PistaAcpi.c
+  PistaAdspBoot.c
+  PistaAdspBoot.h
+  PistaUsbOtg.c
+  PistaUsbOtg.h
+  PistaUsbBlk.c
+  PistaUsbBlk.h
+  Pcie0.c
+  Pcie0.h
+  AcpiTables.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ArmPkg/ArmPkg.dec
+  QcomPkg/QcomPkg.dec
+
+[LibraryClasses]
+  ArmSmcLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  DevicePathLib
+  DxeServicesTableLib
+  IoLib
+  MemoryAllocationLib
+  PrintLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiCpuArchProtocolGuid
+  gEfiDevicePathProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+  gEfiFirmwareVolume2ProtocolGuid
+  gEfiUsbfnIoProtocolGuid
+  gQcomScmProtocolGuid
+  gEfiClockProtocolGuid
+
+[Guids]
+  gEfiAcpi10TableGuid
+  gEfiAcpi20TableGuid
+  gEfiEventExitBootServicesGuid
+  gEfiFileInfoGuid
+  gEfiHobListGuid

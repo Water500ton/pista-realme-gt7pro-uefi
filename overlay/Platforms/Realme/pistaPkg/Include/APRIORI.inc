@@ -60,6 +60,7 @@ APRIORI DXE {
   INF Binaries/pista/QcomPkg/Drivers/FeatureEnablerDxe/FeatureEnablerDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/PILDxe/PILDxe.inf
+  INF Binaries/pista/QcomPkg/Drivers/GlinkDxe/GlinkDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/SPSSDxe/SPSSDxe.inf
 
   INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf

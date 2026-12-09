@@ -31,3 +31,8 @@ dist/*
 overlay/Platforms/Realme/pistaPkg/Payload/*.lzma
 overlay/Platforms/Realme/pistaPkg/Payload/*.bin
 overlay/HANDOFF.md
+firmware/
+win-drivers/
+*.key
+*.pfx
+overlay/Platforms/Realme/pistaPkg/Acpi/build/

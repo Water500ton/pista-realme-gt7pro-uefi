@@ -87,7 +87,7 @@
   INF Binaries/pista/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/IPCCDxe/IPCCDxe.inf
-  #INF Binaries/pista/QcomPkg/Drivers/GlinkDxe/GlinkDxe.inf
+  INF Binaries/pista/QcomPkg/Drivers/GlinkDxe/GlinkDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/OplusProject/OplusProject.inf
   INF Binaries/pista/QcomPkg/Drivers/PmicGlinkDxe/PmicGlinkDxe.inf
   INF Binaries/pista/QcomPkg/Drivers/QcomChargerDxeLA/QcomChargerDxeLA.inf
@@ -115,3 +115,6 @@
   INF ShellPkg/Application/Shell/Shell.inf
   INF pistaPkg/Application/AndroidBoot/AndroidBoot.inf
   INF pistaPkg/Application/EspLinuxBoot/EspLinuxBoot.inf
+  INF pistaPkg/Application/PistaAcpi/PistaAcpi.inf
+  # Windows-only OTG driver has Depex FALSE; its client loads it explicitly.
+  INF pistaPkg/Drivers/PistaUsbOtgDxe/PistaUsbOtgDxe.inf

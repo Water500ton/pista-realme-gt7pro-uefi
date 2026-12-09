@@ -1,5 +1,7 @@
 # realme GT7 Pro (`pista` / RMX5010) Mu-Silicium UEFI 开发文档
 
+> **最终屏显诊断候选（2026-12-01）**：`dist/Mu-pista.img` 含 `PistaDtbExtProbe`，启动时屏显 15 秒，只读显示 `DTB extension HOB: ABSENT/PRESENT`、size/address（不解引用），随后自动继续；不会启动 ADSP/发送 GLINK/写 PMIC。构建成功、63 项回归通过、FVMAIN 108 FFS，SHA-256 `66be5630be95fa075570c9e69594f4245b8c4dcb20b9cb3025afcb0dde341852`。请临时启动拍下探针页，以确认 XBL HOB 是否可见。详情见 [17 · 原厂UEFI逆向结论](docs/17-原厂UEFI逆向结论.md)。
+
 本文档记录 **realme GT7 Pro（`pista` / RMX5010，Snapdragon 8 Elite / SM8750 / Pakala）** 上 **Mu-Silicium EDK2/Mu UEFI** 的移植架构、核心补丁、启动链路、构建校验与双系统引导方案。
 
 ---
@@ -91,3 +93,13 @@ python3 tools/check_image.py --img dist/Mu-pista.img
 - 分区内放置 `/boot/Image.efi`、`/boot/pista.dtb` 与 `/boot/cmdline.txt`：
   - **本地 `userdata` 模式**（如 Ubuntu 26.04）：`cmdline.txt` 指定 `root=PARTLABEL=userdata rw rootwait`。
   - **Wi-Fi 7 iSCSI 模式**：加载带 `init` 的 `initrd.img` 挂载远端 iSCSI 根文件系统。
+
+---
+
+## 6. Windows on ARM 启动路径（2026-11-30 新增）
+
+- **ACPI**：`PistaAcpi` 应用在 `Windows (ACPI)` 入口运行时构建并安装最小 ACPI 表（RSDP/RSDT/XSDT/FADT/MADT/GTDT/DSDT），随后启动 `\EFI\Microsoft\Boot\bootmgfw.efi`。
+  Android 与 ESP Linux 仍走设备树，不受影响。详见 [`docs/11-ACPI与Windows.md`](docs/11-ACPI与Windows.md)。
+- **USB 主机 5V（2026-11-30 更新）**：已按原厂 `otg_boost_src=0` 的 PMIC/ADSP 路径实现 Windows 入口按需 OTG 驱动，含 AP/CC 初始化、通知门控、500mA 初测限流、ACK/电压验证与失败清理；**已编译和离线验证，尚未真机验证供电**。实现与测试方法见 [`docs/13-OTG实现与验证.md`](docs/13-OTG实现与验证.md)。
+  原交接中“GPIO 后还需猜一个 PMIC OTG_EN”的推断已撤回；原厂源码与 UEFI ABI 证据见 [`docs/re/04-原厂OTG路径与GLINK契约.md`](docs/re/04-原厂OTG路径与GLINK契约.md)、[`docs/re/05-UEFI-SPMI与GLINK协议.md`](docs/re/05-UEFI-SPMI与GLINK协议.md)。
+- 表生成/校验：`python3 tools/build_acpi.py --check`、`python3 -m unittest discover -s tests`、`python3 tools/verify_overlay.py`。

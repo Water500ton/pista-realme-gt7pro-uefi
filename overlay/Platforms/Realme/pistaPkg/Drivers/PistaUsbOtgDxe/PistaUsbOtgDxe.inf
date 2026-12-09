@@ -1,0 +1,34 @@
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = PistaUsbOtgDxe
+  FILE_GUID                      = 82B091A5-C873-4D42-AC53-91ADF4C27961
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = PistaUsbOtgEntry
+
+[Sources]
+  PistaUsbOtgDxe.c
+  Glink.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DevicePathLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gEfiFirmwareVolume2ProtocolGuid
+
+[Guids]
+  gEfiEventBeforeExitBootServicesGuid
+
+# Only the Windows application loads this driver through LoadImage/StartImage.
+[Depex]
+  FALSE

@@ -7,6 +7,11 @@
     SECTION RAW = Binaries/pista/RawFiles/SecParti.cfg
   }
 
+  FILE FREEFORM = 21E9BDD9-6C3F-4F10-84A5-BBEC322741F1 {
+    SECTION UI = "uefipil.cfg"
+    SECTION RAW = Binaries/pista/RawFiles/uefipil.cfg
+  }
+
 !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
   FILE FREEFORM = 743E442E-2142-52DA-8EDC-8401CA13B59A {
     SECTION UI = "Panel_AB849_P_1_A0022_dsc_cmd.xml"
